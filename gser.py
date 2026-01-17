@@ -3,83 +3,81 @@ import os
 import yaml
 import subprocess
 
-class bcolors:
-    HEADER = '\033[95m'
-    OKBLUE = '\033[94m'
-    OKCYAN = '\033[96m'
-    OKGREEN = '\033[92m'
-    WARNING = '\033[93m'
-    FAIL = '\033[91m'
-    ENDC = '\033[0m'
-    BOLD = '\033[1m'
-    UNDERLINE = '\033[4m'
 
-def tick():
-    return '\u2713'
+def symbols(sy):
+    match sy:
+        case "tick":
+            return '\u2705'
+        case "x":
+            return '\u274C'
 
-def text_green(msg):
-    out = bcolors.OKGREEN + msg + bcolors.ENDC
-    return out
-
-def text_blue(msg):
-    out = bcolors.OKBLUE + msg + bcolors.ENDC
-    return out
-
-def success(msg):
-    print(text_green(tick()) + " " +  msg)
-
-def mkdir(x):
-	if not os.path.isdir(x):
-		os.mkdir(x)
-
-def init_config_file():
-    config = {
-    	"remote": "remote server"
-    }
-    with open('.gser', 'w') as outfile:
-        yaml.dump(config, outfile, default_flow_style=False, sort_keys=False)
+def logger(msg, type):
+    if type == "success":
+        msg = symbols("tick") + " " + msg
+    elif type == "error":
+        msg = symbols("x") + " " + msg
+    print(msg)
 
 def read_config_file():
     with open('.gser', 'r') as f:
-        config_file = yaml.load(f, Loader=yaml.FullLoader) # also, yaml.SafeLoader
+        config_file = yaml.safe_load(f, Loader=yaml.FullLoader) # also, yaml.SafeLoader
     return config_file
 
-def init():
-	if os.path.isfile(".gser"):
-		raise click.ClickException("already a gser folder, delete the .gser folder to re-init!")
-	else:
-		init_config_file()
-
-def push():
-	config = read_config_file()
-	push_cmd = "rsync -a --exclude '.git' '$PWD' '{}'".format(config["remote"])
-	#subprocess.run(push_cmd, shell=True, check=True)
-	print(push_cmd)
-
-def pull():
-	config = read_config_file()
-	pull_cmd = "rsync -a --exclude '.git' '{}' .".format(config["remote"])
-	#subprocess.run(pull_cmd, shell=True, check=True)
-	print(pull_cmd)
+def write_config_file(x):
+    with open('.gser', 'w') as outfile:
+        yaml.dump(x, outfile, default_flow_style=False, sort_keys=False)
 
 def is_gser():
 	if not os.path.isfile(".gser"):
 		raise click.ClickException("not a gser folder. run gser init")
 
-@click.command()
-@click.argument('cmd')
-def gser(cmd):
-    if cmd == "init":
-        init()
-        success("gser folder initialized!")
-    elif cmd == "push":
-    	is_gser()
-    	push()
-    elif cmd == "pull":
-    	is_gser()
-    	pull()
+@click.group()
+def gser():
+    """gser - simple rsync-based sync tool"""
+    pass
+
+@gser.command()
+def init():
+    if os.path.isfile(".gser"):
+        #raise click.ClickException("already a gser folder, delete the .gser folder to re-init!")
+        logger("already a gser folder, delete the .gser folder to re-init!", "error")
     else:
-    	raise click.ClickException("command {} not implemented!".format(cmd))
+        config = {
+            "remote": "remote server"
+        }
+        write_config_file(config)
+        logger("gser initialized!", "success")
+
+@gser.command()
+def push():
+    is_gser()
+    config = read_config_file()
+
+@gser.command()
+def pull():
+    is_gser()
+    config = read_config_file()
+    """
+    subprocess.run([
+        "rsync",
+        "-a",
+        "--exclude", ".git",
+        config["remote"],  # remote source
+        os.getcwd() + "/"  # local destination
+    ], check=True)
+    """
+
+@gser.command()
+@click.argument("key")
+@click.argument("value")
+def set(key, value):
+    is_gser()
+    config = read_config_file()
+    if key in config:
+        config[key] = value
+        write_config_file(config)
+    else:
+        raise click.ClickException("unknown key {}".format(key))
 
 if __name__ == "__main__":
     gser()
